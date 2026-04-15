@@ -207,6 +207,17 @@
     .col-left  .fvalue { color: #60a5fa; }
     .col-right .fvalue { color: #f87171; }
 
+    /* ── Oscilloscope ── */
+    .scope-card { padding: 0.6rem 0.75rem; }
+
+    #scope-canvas {
+      display: block;
+      width: 100%;
+      height: 120px;
+      border-radius: 6px;
+      background: #0d0f18;
+    }
+
     /* ── Piano ── */
     .keyboard-wrapper {
       overflow-x: auto;
@@ -316,6 +327,11 @@
     <div class="status-idle">Press a key to hear a note with the binaural beat applied.</div>
   </div>
 
+  <!-- Oscilloscope -->
+  <div class="card scope-card">
+    <canvas id="scope-canvas"></canvas>
+  </div>
+
   <!-- Piano -->
   <div class="card" style="padding: 1.25rem 1rem 0.75rem;">
     <div class="keyboard-wrapper">
@@ -382,25 +398,29 @@
     master.gain.linearRampToValueAtTime(0.45, ctx.currentTime + 0.015);
     master.connect(ctx.destination);
 
-    // Left oscillator → pan left
-    const oscL  = ctx.createOscillator();
-    oscL.type          = 'sine';
-    oscL.frequency.value = leftHz;
-    const panL  = ctx.createStereoPanner();
-    panL.pan.value = -1;
-    oscL.connect(panL).connect(master);
+    // Left oscillator → analyser → pan left
+    const oscL      = ctx.createOscillator();
+    oscL.type             = 'sine';
+    oscL.frequency.value  = leftHz;
+    const analyserL = ctx.createAnalyser();
+    analyserL.fftSize     = 2048;
+    const panL      = ctx.createStereoPanner();
+    panL.pan.value        = -1;
+    oscL.connect(analyserL); analyserL.connect(panL); panL.connect(master);
     oscL.start();
 
-    // Right oscillator → pan right
-    const oscR  = ctx.createOscillator();
-    oscR.type          = 'sine';
-    oscR.frequency.value = rightHz;
-    const panR  = ctx.createStereoPanner();
-    panR.pan.value = 1;
-    oscR.connect(panR).connect(master);
+    // Right oscillator → analyser → pan right
+    const oscR      = ctx.createOscillator();
+    oscR.type             = 'sine';
+    oscR.frequency.value  = rightHz;
+    const analyserR = ctx.createAnalyser();
+    analyserR.fftSize     = 2048;
+    const panR      = ctx.createStereoPanner();
+    panR.pan.value        = 1;
+    oscR.connect(analyserR); analyserR.connect(panR); panR.connect(master);
     oscR.start();
 
-    activeNodes = { oscL, oscR, master, ctx };
+    activeNodes = { oscL, oscR, analyserL, analyserR, master, ctx };
 
     // Visual
     if (activeKeyEl) activeKeyEl.classList.remove('active');
@@ -408,6 +428,7 @@
     if (activeKeyEl) activeKeyEl.classList.add('active');
 
     showStatus(midiToName(parseInt(keyEl.dataset.midi)), baseFreq, leftHz, rightHz);
+    startScope();
   }
 
   function stopNote() {
@@ -425,6 +446,7 @@
     oscL.stop(now + 0.03);
     oscR.stop(now + 0.03);
 
+    stopScope();
     if (activeKeyEl) { activeKeyEl.classList.remove('active'); activeKeyEl = null; }
     clearStatus();
   }
@@ -551,8 +573,108 @@
   window.addEventListener('pointerup',     () => { pointerDown = false; stopNote(); });
   window.addEventListener('pointercancel', () => { pointerDown = false; stopNote(); });
 
+  // ─── Oscilloscope ─────────────────────────────────────────────────────────────
+  const scopeCanvas = document.getElementById('scope-canvas');
+  const scopeCtx    = scopeCanvas.getContext('2d');
+  let   rafId       = null;
+
+  function resizeScope() {
+    const dpr = window.devicePixelRatio || 1;
+    const w   = Math.round(scopeCanvas.offsetWidth  * dpr);
+    const h   = Math.round(scopeCanvas.offsetHeight * dpr);
+    if (scopeCanvas.width !== w || scopeCanvas.height !== h) {
+      scopeCanvas.width  = w;
+      scopeCanvas.height = h;
+    }
+  }
+
+  function drawScopeGrid() {
+    const W = scopeCanvas.width;
+    const H = scopeCanvas.height;
+    scopeCtx.strokeStyle = '#1e2235';
+    scopeCtx.lineWidth   = 1;
+    // Center horizontal line
+    scopeCtx.beginPath(); scopeCtx.moveTo(0, H / 2); scopeCtx.lineTo(W, H / 2); scopeCtx.stroke();
+    // Vertical division lines
+    for (let i = 1; i < 4; i++) {
+      scopeCtx.beginPath(); scopeCtx.moveTo(W * i / 4, 0); scopeCtx.lineTo(W * i / 4, H); scopeCtx.stroke();
+    }
+  }
+
+  function clearScope() {
+    resizeScope();
+    scopeCtx.fillStyle = '#0d0f18';
+    scopeCtx.fillRect(0, 0, scopeCanvas.width, scopeCanvas.height);
+    drawScopeGrid();
+  }
+
+  function drawScopeFrame() {
+    if (!activeNodes || !activeNodes.analyserL) { rafId = null; return; }
+
+    resizeScope();
+    const W   = scopeCanvas.width;
+    const H   = scopeCanvas.height;
+    const dpr = window.devicePixelRatio || 1;
+
+    const { analyserL, analyserR } = activeNodes;
+    const bufSize = analyserL.fftSize;
+    const dataL   = new Uint8Array(bufSize);
+    const dataR   = new Uint8Array(bufSize);
+    analyserL.getByteTimeDomainData(dataL);
+    analyserR.getByteTimeDomainData(dataR);
+
+    // Background + grid
+    scopeCtx.fillStyle = '#0d0f18';
+    scopeCtx.fillRect(0, 0, W, H);
+    drawScopeGrid();
+
+    // Waveform helper
+    function drawWave(data, color) {
+      scopeCtx.strokeStyle = color;
+      scopeCtx.lineWidth   = 1.5 * dpr;
+      scopeCtx.lineJoin    = 'round';
+      scopeCtx.beginPath();
+      const sliceW = W / bufSize;
+      for (let i = 0; i < bufSize; i++) {
+        const v = data[i] / 128.0 - 1;          // -1 → +1
+        const y = H / 2 + v * H * 0.42;
+        const x = i * sliceW;
+        if (i === 0) scopeCtx.moveTo(x, y);
+        else         scopeCtx.lineTo(x, y);
+      }
+      scopeCtx.stroke();
+    }
+
+    drawWave(dataL, 'rgba(96, 165, 250, 0.9)');   // blue — left ear
+    drawWave(dataR, 'rgba(248, 113, 113, 0.9)');   // red  — right ear
+
+    // Channel labels
+    scopeCtx.font      = `${10 * dpr}px -apple-system, BlinkMacSystemFont, sans-serif`;
+    scopeCtx.fillStyle = 'rgba(96, 165, 250, 0.85)';
+    scopeCtx.fillText('◀ Left', 7 * dpr, 14 * dpr);
+    scopeCtx.fillStyle = 'rgba(248, 113, 113, 0.85)';
+    const rLabel = 'Right ▶';
+    scopeCtx.fillText(rLabel, W - scopeCtx.measureText(rLabel).width - 7 * dpr, 14 * dpr);
+
+    rafId = requestAnimationFrame(drawScopeFrame);
+  }
+
+  function startScope() {
+    cancelAnimationFrame(rafId);
+    rafId = requestAnimationFrame(drawScopeFrame);
+  }
+
+  function stopScope() {
+    cancelAnimationFrame(rafId);
+    rafId = null;
+    clearScope();
+  }
+
+  window.addEventListener('resize', () => { if (!activeNodes) clearScope(); });
+
   // ─── Init ────────────────────────────────────────────────────────────────────
   buildKeyboard();
+  clearScope();
 </script>
 </body>
 </html>
