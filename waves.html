@@ -1,0 +1,599 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Waves: Frequency, Amplitude & Rotation</title>
+  <style>
+    :root {
+      --bg:          #0f1117;
+      --surface:     #1a1d27;
+      --surface2:    #12141e;
+      --border:      #2d3149;
+      --accent:      #6c8eff;
+      --accent2:     #a78bfa;
+      --text:        #e2e8f0;
+      --text-muted:  #8892a4;
+      --phasor-col:  #6c8eff;
+      --wave-col:    #6c8eff;
+      --dot-col:     #f9a8d4;
+      --connector:   rgba(249,168,212,0.35);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      padding: 2rem 1rem 4rem;
+    }
+
+    .page { max-width: 900px; width: 100%; }
+
+    /* ── Header ── */
+    header { text-align: center; margin-bottom: 2rem; }
+    h1 {
+      font-size: 2rem;
+      font-weight: 700;
+      background: linear-gradient(135deg, #6c8eff 0%, #a78bfa 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      margin-bottom: 0.5rem;
+    }
+    .subtitle {
+      font-size: 0.9rem;
+      color: var(--text-muted);
+      max-width: 540px;
+      margin: 0 auto;
+      line-height: 1.6;
+    }
+
+    /* ── Section titles ── */
+    .section { margin-bottom: 1.25rem; }
+    .section-title {
+      font-size: 0.72rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: .1em;
+      color: var(--text-muted);
+      margin-bottom: 0.65rem;
+    }
+
+    /* ── Card ── */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 1.25rem;
+      margin-bottom: 1rem;
+    }
+
+    /* ── Main visualizer ── */
+    #viz-canvas {
+      display: block;
+      width: 100%;
+      background: var(--surface2);
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      cursor: default;
+    }
+
+    /* ── Controls ── */
+    .controls-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 1rem;
+    }
+
+    @media (max-width: 540px) {
+      .controls-grid { grid-template-columns: 1fr; }
+    }
+
+    .ctrl {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 0.9rem 1rem;
+    }
+
+    .ctrl-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      margin-bottom: 0.6rem;
+    }
+
+    .ctrl-label {
+      font-size: 0.82rem;
+      color: var(--text-muted);
+    }
+
+    .ctrl-value {
+      font-size: 1.15rem;
+      font-weight: 700;
+      color: var(--accent);
+    }
+
+    .ctrl-unit {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      margin-left: 0.2rem;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      -webkit-appearance: none;
+      height: 6px;
+      border-radius: 3px;
+      background: var(--border);
+      outline: none;
+      cursor: pointer;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 18px; height: 18px;
+      border-radius: 50%;
+      background: var(--accent);
+      cursor: pointer;
+      transition: transform .1s;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover { transform: scale(1.2); }
+    input[type="range"]::-moz-range-thumb {
+      width: 18px; height: 18px;
+      border-radius: 50%;
+      background: var(--accent);
+      cursor: pointer;
+      border: none;
+    }
+
+    /* ── Explainer cards ── */
+    .explainer-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 0.75rem;
+    }
+
+    @media (max-width: 600px) {
+      .explainer-grid { grid-template-columns: 1fr; }
+    }
+
+    .xcard {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 0.85rem 1rem;
+    }
+
+    .xcard-head {
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: var(--accent2);
+      text-transform: uppercase;
+      letter-spacing: .06em;
+      margin-bottom: 0.45rem;
+    }
+
+    .xcard p {
+      font-size: 0.82rem;
+      color: var(--text-muted);
+      line-height: 1.6;
+    }
+
+    .xcard code {
+      font-family: 'Fira Code', 'Consolas', monospace;
+      color: var(--accent);
+      font-size: 0.95em;
+    }
+
+    /* ── Playback toggle ── */
+    .top-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 0.75rem;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+    }
+
+    .play-btn {
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+      background: rgba(108,142,255,.12);
+      border: 1px solid var(--accent-dim, #3d5299);
+      color: var(--accent);
+      border-radius: 8px;
+      padding: 0.35rem 0.9rem;
+      font-size: 0.85rem;
+      cursor: pointer;
+      transition: background .15s;
+    }
+    .play-btn:hover { background: rgba(108,142,255,.22); }
+
+    .legend {
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+      font-size: 0.78rem;
+      color: var(--text-muted);
+    }
+    .legend-item { display: flex; align-items: center; gap: 0.35rem; }
+    .legend-swatch {
+      width: 18px; height: 3px; border-radius: 2px;
+      display: inline-block;
+    }
+
+    /* phase readout */
+    .phase-readout {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+    }
+    #phase-val { color: var(--text); font-weight: 600; }
+  </style>
+</head>
+<body>
+<div class="page">
+
+  <header>
+    <h1>Waves, Rotation & Oscillation</h1>
+    <p class="subtitle">
+      A sine wave is the shadow of circular motion. As a point travels around a circle at constant speed,
+      its vertical position traces a perfect sine wave in time.
+    </p>
+  </header>
+
+  <!-- Main visualizer -->
+  <div class="section">
+    <div class="card" style="padding: 1rem;">
+      <div class="top-row">
+        <div class="legend">
+          <span class="legend-item">
+            <span class="legend-swatch" style="background:#6c8eff;"></span> Sine wave
+          </span>
+          <span class="legend-item">
+            <span class="legend-swatch" style="background:#f9a8d4; width:10px; height:10px; border-radius:50%;"></span>
+            Live point
+          </span>
+          <span class="legend-item">
+            <span class="legend-swatch" style="background:rgba(249,168,212,0.4);"></span> Projection
+          </span>
+        </div>
+        <div style="display:flex; align-items:center; gap:1rem;">
+          <span class="phase-readout">θ = <span id="phase-val">0°</span></span>
+          <button class="play-btn" id="play-btn">⏸ Pause</button>
+        </div>
+      </div>
+      <canvas id="viz-canvas"></canvas>
+    </div>
+  </div>
+
+  <!-- Controls -->
+  <div class="section">
+    <p class="section-title">Controls</p>
+    <div class="controls-grid">
+
+      <div class="ctrl">
+        <div class="ctrl-header">
+          <span class="ctrl-label">Frequency</span>
+          <span><span class="ctrl-value" id="freq-val">1.0</span><span class="ctrl-unit">Hz</span></span>
+        </div>
+        <input type="range" id="freq-slider" min="0.25" max="4" value="1" step="0.25" />
+      </div>
+
+      <div class="ctrl">
+        <div class="ctrl-header">
+          <span class="ctrl-label">Amplitude</span>
+          <span><span class="ctrl-value" id="amp-val">1.00</span><span class="ctrl-unit">× radius</span></span>
+        </div>
+        <input type="range" id="amp-slider" min="0.1" max="1" value="1" step="0.05" />
+      </div>
+
+    </div>
+  </div>
+
+  <!-- Explainer cards -->
+  <div class="section">
+    <p class="section-title">Concepts</p>
+    <div class="explainer-grid">
+
+      <div class="xcard">
+        <div class="xcard-head">Rotation → Wave</div>
+        <p>
+          As the phasor arm sweeps one full revolution (360°), it generates one complete cycle
+          of a sine wave. The wave's Y value at any moment is
+          <code>A · sin(θ)</code>, where θ is the current angle.
+        </p>
+      </div>
+
+      <div class="xcard">
+        <div class="xcard-head">Frequency</div>
+        <p>
+          Frequency (Hz) counts how many full rotations occur per second.
+          Higher frequency = faster spin = more wave cycles packed into the same time window.
+          Period <code>T = 1 / f</code>.
+        </p>
+      </div>
+
+      <div class="xcard">
+        <div class="xcard-head">Amplitude</div>
+        <p>
+          Amplitude is the radius of the circle — the maximum displacement from zero.
+          Changing it scales the wave taller or shorter without affecting speed or cycle length.
+        </p>
+      </div>
+
+    </div>
+  </div>
+
+</div>
+<script>
+// ─── Canvas setup ────────────────────────────────────────────────────────────
+const canvas = document.getElementById('viz-canvas');
+const ctx    = canvas.getContext('2d');
+
+const DPR = window.devicePixelRatio || 1;
+
+// Layout constants (in CSS pixels, scaled by DPR internally)
+const CANVAS_H_CSS  = 280;
+const TRAIL_SECONDS = 4;    // seconds of wave history visible
+const HISTORY_PTS   = 1200; // ring-buffer length
+
+// ─── State ───────────────────────────────────────────────────────────────────
+let freq      = 1.0;   // Hz
+let amp       = 1.0;   // 0.1 – 1.0
+let phase     = 0;     // radians, accumulates over time
+let running   = true;
+let lastTime  = null;
+
+// Ring buffer of past Y values (normalised -1..1) and their phase stamps
+const history = [];
+
+// ─── Resize ──────────────────────────────────────────────────────────────────
+function resize() {
+  const cssW = canvas.clientWidth;
+  canvas.width  = Math.round(cssW        * DPR);
+  canvas.height = Math.round(CANVAS_H_CSS * DPR);
+  canvas.style.height = CANVAS_H_CSS + 'px';
+}
+resize();
+window.addEventListener('resize', resize);
+
+// ─── Controls ────────────────────────────────────────────────────────────────
+const freqSlider = document.getElementById('freq-slider');
+const ampSlider  = document.getElementById('amp-slider');
+const freqVal    = document.getElementById('freq-val');
+const ampVal     = document.getElementById('amp-val');
+const phaseVal   = document.getElementById('phase-val');
+const playBtn    = document.getElementById('play-btn');
+
+freqSlider.addEventListener('input', () => {
+  freq = parseFloat(freqSlider.value);
+  freqVal.textContent = freq.toFixed(2);
+});
+
+ampSlider.addEventListener('input', () => {
+  amp = parseFloat(ampSlider.value);
+  ampVal.textContent = amp.toFixed(2);
+});
+
+playBtn.addEventListener('click', () => {
+  running = !running;
+  playBtn.textContent = running ? '⏸ Pause' : '▶ Play';
+  if (running) { lastTime = null; requestAnimationFrame(loop); }
+});
+
+// ─── Layout helpers ───────────────────────────────────────────────────────────
+// The canvas is split: left section = circle, right section = wave
+// Sizes computed in device pixels each frame
+
+function layout() {
+  const W = canvas.width;
+  const H = canvas.height;
+
+  // Circle section: square on the left
+  const circleSize    = Math.min(H * 0.82, W * 0.38);
+  const circleR       = circleSize / 2;           // max possible radius (at amp=1)
+  const circleMarginX = H * 0.06;
+  const circleCX      = circleMarginX + circleR;
+  const circleCY      = H / 2;
+
+  // Wave section: everything to the right of the circle area
+  const waveX0 = circleCX + circleR + circleMarginX * 1.5;
+  const waveW  = W - waveX0 - circleMarginX;
+  const waveCY = H / 2;
+
+  return { W, H, circleR, circleMarginX, circleCX, circleCY, waveX0, waveW, waveCY };
+}
+
+// ─── Draw ─────────────────────────────────────────────────────────────────────
+function draw(dt) {
+  if (running) {
+    phase += 2 * Math.PI * freq * dt;
+    if (phase > 2 * Math.PI * 1e6) phase -= 2 * Math.PI * 1e6; // prevent overflow
+  }
+
+  const L = layout();
+  const { W, H, circleR, circleMarginX, circleCX, circleCY, waveX0, waveW, waveCY } = L;
+
+  const r    = circleR * amp;          // actual drawn radius
+  const tipX = circleCX + r * Math.cos(-phase + Math.PI / 2); // start at top
+  const tipY = circleCY + r * Math.sin(-phase + Math.PI / 2);
+  const projY = tipY;                   // the Y projection onto the wave
+
+  // ── Clear ──
+  ctx.fillStyle = '#12141e';
+  ctx.fillRect(0, 0, W, H);
+
+  // ── Grid lines ──
+  ctx.strokeStyle = '#1e2235';
+  ctx.lineWidth   = 1;
+
+  // Horizontal center line across whole canvas
+  ctx.beginPath();
+  ctx.moveTo(0, H / 2);
+  ctx.lineTo(W, H / 2);
+  ctx.stroke();
+
+  // Vertical separator line
+  ctx.beginPath();
+  ctx.setLineDash([4 * DPR, 6 * DPR]);
+  ctx.moveTo(waveX0 - circleMarginX * 0.6, H * 0.08);
+  ctx.lineTo(waveX0 - circleMarginX * 0.6, H * 0.92);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // ── Circle (unit circle at amp=1, faded) ──
+  ctx.strokeStyle = '#2a304a';
+  ctx.lineWidth   = 1.5;
+  ctx.beginPath();
+  ctx.arc(circleCX, circleCY, circleR, 0, 2 * Math.PI);
+  ctx.stroke();
+
+  // Axes inside circle
+  ctx.strokeStyle = '#232840';
+  ctx.lineWidth   = 1;
+  ctx.beginPath(); ctx.moveTo(circleCX - circleR - 6, circleCY); ctx.lineTo(circleCX + circleR + 6, circleCY); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(circleCX, circleCY - circleR - 6); ctx.lineTo(circleCX, circleCY + circleR + 6); ctx.stroke();
+
+  // ── Amplitude circle ──
+  if (amp < 0.99) {
+    ctx.strokeStyle = 'rgba(108,142,255,0.25)';
+    ctx.lineWidth   = 1.5;
+    ctx.beginPath();
+    ctx.arc(circleCX, circleCY, r, 0, 2 * Math.PI);
+    ctx.stroke();
+  }
+
+  // ── Phasor arm ──
+  ctx.strokeStyle = 'rgba(108,142,255,0.7)';
+  ctx.lineWidth   = 2 * DPR;
+  ctx.beginPath();
+  ctx.moveTo(circleCX, circleCY);
+  ctx.lineTo(tipX, tipY);
+  ctx.stroke();
+
+  // ── Connector: tip → wave (horizontal dashed pink) ──
+  const waveHeadX = waveX0; // the "now" edge of the wave
+  ctx.strokeStyle = 'rgba(249,168,212,0.38)';
+  ctx.lineWidth   = 1.5;
+  ctx.setLineDash([4 * DPR, 4 * DPR]);
+  ctx.beginPath();
+  ctx.moveTo(tipX, projY);
+  ctx.lineTo(waveHeadX, projY);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // ── Vertical projection line on circle ──
+  ctx.strokeStyle = 'rgba(249,168,212,0.28)';
+  ctx.lineWidth   = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(tipX, circleCY);
+  ctx.lineTo(tipX, projY);
+  ctx.stroke();
+
+  // ── Wave history ──
+  // Push current normalised Y
+  const normY = Math.sin(-phase + Math.PI / 2) * amp;  // -1..1
+  history.unshift({ y: normY, phase });
+  if (history.length > HISTORY_PTS) history.length = HISTORY_PTS;
+
+  // Draw wave from right (now) to left (past)
+  // We map history index → X position using phase difference = time elapsed
+  const phaseWindow = 2 * Math.PI * freq * TRAIL_SECONDS;
+
+  ctx.strokeStyle = '#6c8eff';
+  ctx.lineWidth   = 2.5 * DPR;
+  ctx.lineJoin    = 'round';
+  ctx.beginPath();
+
+  let started = false;
+  for (let i = 0; i < history.length; i++) {
+    const phaseDiff = phase - history[i].phase;
+    if (phaseDiff > phaseWindow) break;
+
+    const t = phaseDiff / phaseWindow;          // 0 = now, 1 = oldest visible
+    const x = waveX0 + t * waveW;              // left = newest, right = oldest
+    const y = waveCY + history[i].y * circleR;
+
+    if (!started) { ctx.moveTo(x, y); started = true; }
+    else            ctx.lineTo(x, y);
+  }
+  if (started) ctx.stroke();
+
+  // ── Wave X-axis labels (period markers) ──
+  ctx.fillStyle = '#2a304a';
+  ctx.font      = `${10 * DPR}px -apple-system, sans-serif`;
+  ctx.textAlign = 'center';
+  const period       = 1 / freq;
+  const pxPerSecond  = waveW / TRAIL_SECONDS;
+  const pxPerPeriod  = pxPerSecond * period;
+  if (pxPerPeriod > 30 * DPR) {
+    const nowPhase    = phase;
+    const nowPhaseMod = nowPhase % (2 * Math.PI);
+    let   markerPhase = nowPhase - nowPhaseMod;  // last full cycle
+
+    while (true) {
+      const phaseDiff = nowPhase - markerPhase;
+      if (phaseDiff > phaseWindow) break;
+      const t   = phaseDiff / phaseWindow;
+      const mx  = waveX0 + (1 - t) * waveW;
+      ctx.strokeStyle = '#1e2235';
+      ctx.lineWidth   = 1;
+      ctx.beginPath(); ctx.moveTo(mx, H * 0.1); ctx.lineTo(mx, H * 0.9); ctx.stroke();
+      markerPhase -= 2 * Math.PI;
+    }
+  }
+
+  // ── Tip dot (on circle) ──
+  ctx.fillStyle = '#f9a8d4';
+  ctx.beginPath();
+  ctx.arc(tipX, tipY, 5 * DPR, 0, 2 * Math.PI);
+  ctx.fill();
+
+  // ── Tip dot (on wave head) ──
+  ctx.fillStyle = '#f9a8d4';
+  ctx.beginPath();
+  ctx.arc(waveX0, projY, 5 * DPR, 0, 2 * Math.PI);
+  ctx.fill();
+
+  // ── Labels ──
+  ctx.fillStyle = '#3d4466';
+  ctx.font      = `${9 * DPR}px -apple-system, sans-serif`;
+  ctx.textAlign = 'left';
+
+  // Circle label
+  ctx.fillStyle = '#4a5280';
+  ctx.fillText('Phasor', (circleCX - circleR) * 1, (circleCY - circleR - 8 * DPR));
+
+  // Y axis tick labels on wave
+  ctx.fillStyle = '#2a304a';
+  ctx.textAlign = 'right';
+  ctx.fillText('+A', waveX0 - 4 * DPR, waveCY - circleR * amp + 4 * DPR);
+  ctx.fillText(' 0',  waveX0 - 4 * DPR, waveCY + 4 * DPR);
+  ctx.fillText('−A', waveX0 - 4 * DPR, waveCY + circleR * amp + 4 * DPR);
+
+  // Phase readout
+  const deg = ((phase / Math.PI * 180) % 360 + 360) % 360;
+  phaseVal.textContent = deg.toFixed(1) + '°';
+}
+
+// ─── Animation loop ───────────────────────────────────────────────────────────
+function loop(ts) {
+  if (!running) return;
+  const dt = lastTime == null ? 0 : Math.min((ts - lastTime) / 1000, 0.1);
+  lastTime  = ts;
+  draw(dt);
+  requestAnimationFrame(loop);
+}
+
+// ─── Init ─────────────────────────────────────────────────────────────────────
+draw(0);   // first frame without advancing time
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
