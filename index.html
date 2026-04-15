@@ -1,0 +1,558 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Binaural Beat Demo</title>
+  <style>
+    :root {
+      --bg:              #0f1117;
+      --surface:         #1a1d27;
+      --border:          #2d3149;
+      --accent:          #6c8eff;
+      --accent-dim:      #3d5299;
+      --text:            #e2e8f0;
+      --text-muted:      #8892a4;
+      --white-key:       #f0efe8;
+      --white-key-hover: #e0def8;
+      --white-key-active:#b8c4ff;
+      --black-key:       #1c1c22;
+      --black-key-hover: #2d2d42;
+      --black-key-active:#3d4d99;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      padding: 2rem 1rem 3rem;
+    }
+
+    .container { max-width: 780px; width: 100%; }
+
+    /* ── Header ── */
+    header { text-align: center; margin-bottom: 1.75rem; }
+
+    h1 {
+      font-size: 2rem;
+      font-weight: 700;
+      background: linear-gradient(135deg, #6c8eff 0%, #a78bfa 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      margin-bottom: 0.6rem;
+    }
+
+    .headphone-badge {
+      display: inline-block;
+      font-size: 0.85rem;
+      color: var(--accent);
+      border: 1px solid var(--accent-dim);
+      background: rgba(108,142,255,.08);
+      border-radius: 20px;
+      padding: 0.3rem 0.9rem;
+    }
+
+    /* ── Cards ── */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.1rem 1.25rem;
+      margin-bottom: 1rem;
+    }
+
+    .info-text {
+      font-size: 0.88rem;
+      color: var(--text-muted);
+      line-height: 1.65;
+    }
+
+    /* ── Controls ── */
+    .control-row {
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+    }
+
+    .slider-group { flex: 1; }
+
+    .slider-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      margin-bottom: 0.55rem;
+    }
+
+    .slider-header label {
+      font-size: 0.88rem;
+      color: var(--text-muted);
+    }
+
+    .beat-readout { display: flex; align-items: baseline; gap: 0.3rem; }
+
+    #beat-display {
+      font-size: 1.5rem;
+      font-weight: 700;
+      color: var(--accent);
+      min-width: 2.5ch;
+      text-align: right;
+    }
+
+    .beat-unit { font-size: 0.85rem; color: var(--text-muted); }
+
+    input[type="range"] {
+      width: 100%;
+      -webkit-appearance: none;
+      height: 6px;
+      border-radius: 3px;
+      background: var(--border);
+      outline: none;
+      cursor: pointer;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 18px; height: 18px;
+      border-radius: 50%;
+      background: var(--accent);
+      cursor: pointer;
+      transition: transform .1s;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover { transform: scale(1.2); }
+    input[type="range"]::-moz-range-thumb {
+      width: 18px; height: 18px;
+      border-radius: 50%;
+      background: var(--accent);
+      cursor: pointer;
+      border: none;
+    }
+
+    input[type="number"] {
+      width: 76px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--text);
+      font-size: 1rem;
+      padding: 0.45rem 0.6rem;
+      text-align: center;
+      outline: none;
+    }
+    input[type="number"]:focus { border-color: var(--accent); }
+
+    /* ── Brainwave bands ── */
+    .bands {
+      display: flex;
+      gap: 0.5rem;
+      margin-top: 0.85rem;
+      flex-wrap: wrap;
+    }
+
+    .band {
+      font-size: 0.75rem;
+      padding: 0.22rem 0.65rem;
+      border-radius: 12px;
+      border: 1px solid transparent;
+      color: var(--text-muted);
+      transition: background .2s, color .2s, border-color .2s;
+      cursor: pointer;
+    }
+
+    .band-delta { border-color: #3b82f6; }
+    .band-delta.active { background: #1a2e52; color: #60a5fa; }
+    .band-theta { border-color: #a855f7; }
+    .band-theta.active { background: #341557; color: #c084fc; }
+    .band-alpha { border-color: #22c55e; }
+    .band-alpha.active { background: #0d3320; color: #4ade80; }
+    .band-beta  { border-color: #f59e0b; }
+    .band-beta.active  { background: #3a2200; color: #fbbf24; }
+
+    /* ── Status panel ── */
+    .status-panel {
+      min-height: 64px;
+      display: flex;
+      align-items: center;
+    }
+
+    .status-idle { font-size: 0.88rem; color: var(--text-muted); }
+
+    .status-playing {
+      display: flex;
+      align-items: center;
+      gap: 2rem;
+      flex-wrap: wrap;
+      width: 100%;
+    }
+
+    .status-note { font-size: 1.6rem; font-weight: 700; }
+
+    .freq-grid { display: flex; gap: 1.5rem; }
+
+    .freq-col { text-align: center; }
+    .freq-col .flabel {
+      font-size: 0.68rem;
+      text-transform: uppercase;
+      letter-spacing: .06em;
+      color: var(--text-muted);
+      margin-bottom: .2rem;
+    }
+    .freq-col .fvalue { font-size: 1rem; font-weight: 600; }
+
+    .col-base  .fvalue { color: var(--text-muted); }
+    .col-left  .fvalue { color: #60a5fa; }
+    .col-right .fvalue { color: #f87171; }
+
+    /* ── Piano ── */
+    .keyboard-wrapper {
+      overflow-x: auto;
+      padding-bottom: 0.5rem;
+    }
+
+    .piano {
+      position: relative;
+      height: 172px;
+      display: inline-block;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: none;
+    }
+
+    .key {
+      position: absolute;
+      top: 0;
+      border-radius: 0 0 5px 5px;
+      cursor: pointer;
+      transition: background .04s;
+    }
+
+    .key.white {
+      width: 44px;
+      height: 172px;
+      background: var(--white-key);
+      border: 1px solid #9a9a9a;
+      border-top: none;
+      z-index: 1;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      padding-bottom: 7px;
+    }
+    .key.white:hover  { background: var(--white-key-hover); }
+    .key.white.active { background: var(--white-key-active); }
+
+    .key.black {
+      width: 28px;
+      height: 110px;
+      background: var(--black-key);
+      border: 1px solid #000;
+      z-index: 2;
+    }
+    .key.black:hover  { background: var(--black-key-hover); }
+    .key.black.active { background: var(--black-key-active); }
+
+    .key-label {
+      font-size: 0.62rem;
+      color: #888;
+      pointer-events: none;
+      line-height: 1;
+    }
+
+    footer {
+      text-align: center;
+      margin-top: 1.5rem;
+      font-size: 0.8rem;
+      color: var(--text-muted);
+    }
+  </style>
+</head>
+<body>
+<div class="container">
+
+  <header>
+    <h1>Binaural Beat Demo</h1>
+    <span class="headphone-badge">🎧 Headphones required for the binaural effect</span>
+  </header>
+
+  <div class="card">
+    <p class="info-text">
+      A <strong style="color:var(--text)">binaural beat</strong> occurs when each ear hears a slightly
+      different frequency. Your brain perceives a rhythmic pulse at the <em>difference</em> between the
+      two tones — a phenomenon that requires stereo headphones and happens entirely inside your auditory
+      system. Set the beat frequency below, then press any key.
+    </p>
+  </div>
+
+  <!-- Controls -->
+  <div class="card">
+    <div class="control-row">
+      <div class="slider-group">
+        <div class="slider-header">
+          <label for="beat-slider">Binaural Beat Frequency</label>
+          <div class="beat-readout">
+            <span id="beat-display">4.0</span>
+            <span class="beat-unit">Hz</span>
+          </div>
+        </div>
+        <input type="range" id="beat-slider" min="1" max="20" value="4" step="0.5" />
+      </div>
+      <input type="number" id="beat-input" min="1" max="20" value="4" step="0.5" aria-label="Beat frequency in Hz" />
+    </div>
+
+    <div class="bands">
+      <span class="band band-delta" data-min="0.5" data-max="4">δ Delta &nbsp;(0.5–4 Hz)</span>
+      <span class="band band-theta" data-min="4"   data-max="8">θ Theta &nbsp;(4–8 Hz)</span>
+      <span class="band band-alpha" data-min="8"   data-max="12">α Alpha &nbsp;(8–12 Hz)</span>
+      <span class="band band-beta"  data-min="12"  data-max="30">β Beta &nbsp;(12–20 Hz)</span>
+    </div>
+  </div>
+
+  <!-- Status -->
+  <div class="card status-panel" id="status-panel">
+    <div class="status-idle">Press a key to hear a note with the binaural beat applied.</div>
+  </div>
+
+  <!-- Piano -->
+  <div class="card" style="padding: 1.25rem 1rem 0.75rem;">
+    <div class="keyboard-wrapper">
+      <div class="piano" id="piano"></div>
+    </div>
+  </div>
+
+  <footer>
+    Built with the Web Audio API &nbsp;·&nbsp; Close your eyes and focus on the subtle pulse between the tones.
+  </footer>
+
+</div>
+<script>
+  // ─── Constants ───────────────────────────────────────────────────────────────
+  const NOTE_NAMES = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+  const IS_BLACK   = [false,true,false,true,false,false,true,false,true,false,true,false];
+
+  const WHITE_W  = 44;   // px
+  const BLACK_W  = 28;   // px
+
+  const START_MIDI = 48; // C3
+  const END_MIDI   = 72; // C5
+
+  // ─── Frequency math ──────────────────────────────────────────────────────────
+  function midiToFreq(midi) {
+    return 440 * Math.pow(2, (midi - 69) / 12);
+  }
+
+  function midiToName(midi) {
+    const oct = Math.floor(midi / 12) - 1;
+    return NOTE_NAMES[midi % 12] + oct;
+  }
+
+  // ─── Audio state ─────────────────────────────────────────────────────────────
+  let audioCtx    = null;
+  let activeNodes = null;
+  let activeKeyEl = null;
+
+  function getCtx() {
+    if (!audioCtx) {
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    return audioCtx;
+  }
+
+  function getBeatHz() {
+    const v = parseFloat(document.getElementById('beat-slider').value);
+    return Math.min(20, Math.max(1, isNaN(v) ? 4 : v));
+  }
+
+  // ─── Play / stop ─────────────────────────────────────────────────────────────
+  function playNote(baseFreq, keyEl) {
+    stopNote();
+
+    const ctx     = getCtx();
+    const beatHz  = getBeatHz();
+    const leftHz  = baseFreq - beatHz / 2;
+    const rightHz = baseFreq + beatHz / 2;
+
+    // Master envelope gain
+    const master = ctx.createGain();
+    master.gain.setValueAtTime(0, ctx.currentTime);
+    master.gain.linearRampToValueAtTime(0.45, ctx.currentTime + 0.015);
+    master.connect(ctx.destination);
+
+    // Left oscillator → pan left
+    const oscL  = ctx.createOscillator();
+    oscL.type          = 'sine';
+    oscL.frequency.value = leftHz;
+    const panL  = ctx.createStereoPanner();
+    panL.pan.value = -1;
+    oscL.connect(panL).connect(master);
+    oscL.start();
+
+    // Right oscillator → pan right
+    const oscR  = ctx.createOscillator();
+    oscR.type          = 'sine';
+    oscR.frequency.value = rightHz;
+    const panR  = ctx.createStereoPanner();
+    panR.pan.value = 1;
+    oscR.connect(panR).connect(master);
+    oscR.start();
+
+    activeNodes = { oscL, oscR, master, ctx };
+
+    // Visual
+    if (activeKeyEl) activeKeyEl.classList.remove('active');
+    activeKeyEl = keyEl;
+    if (activeKeyEl) activeKeyEl.classList.add('active');
+
+    showStatus(midiToName(parseInt(keyEl.dataset.midi)), baseFreq, leftHz, rightHz);
+  }
+
+  function stopNote() {
+    if (!activeNodes) return;
+    const nodes = activeNodes;
+    activeNodes = null;
+
+    const { oscL, oscR, master, ctx } = nodes;
+    const now = ctx.currentTime;
+
+    master.gain.cancelScheduledValues(now);
+    master.gain.setValueAtTime(master.gain.value, now);
+    master.gain.linearRampToValueAtTime(0, now + 0.025);
+
+    oscL.stop(now + 0.03);
+    oscR.stop(now + 0.03);
+
+    if (activeKeyEl) { activeKeyEl.classList.remove('active'); activeKeyEl = null; }
+    clearStatus();
+  }
+
+  // ─── Status panel ────────────────────────────────────────────────────────────
+  function showStatus(noteName, base, left, right) {
+    document.getElementById('status-panel').innerHTML = `
+      <div class="status-playing">
+        <div class="status-note">${noteName}</div>
+        <div class="freq-grid">
+          <div class="freq-col col-base">
+            <div class="flabel">Base</div>
+            <div class="fvalue">${base.toFixed(2)} Hz</div>
+          </div>
+          <div class="freq-col col-left">
+            <div class="flabel">Left Ear</div>
+            <div class="fvalue">${left.toFixed(2)} Hz</div>
+          </div>
+          <div class="freq-col col-right">
+            <div class="flabel">Right Ear</div>
+            <div class="fvalue">${right.toFixed(2)} Hz</div>
+          </div>
+        </div>
+      </div>`;
+  }
+
+  function clearStatus() {
+    document.getElementById('status-panel').innerHTML =
+      '<div class="status-idle">Press a key to hear a note with the binaural beat applied.</div>';
+  }
+
+  // ─── Brainwave band indicator ─────────────────────────────────────────────────
+  function updateBands(hz) {
+    document.querySelectorAll('.band').forEach(el => {
+      el.classList.toggle('active',
+        hz >= parseFloat(el.dataset.min) && hz < parseFloat(el.dataset.max));
+    });
+  }
+
+  // ─── Beat frequency controls ──────────────────────────────────────────────────
+  const beatSlider  = document.getElementById('beat-slider');
+  const beatInput   = document.getElementById('beat-input');
+  const beatDisplay = document.getElementById('beat-display');
+
+  function syncBeat(raw) {
+    const v = Math.min(20, Math.max(1, parseFloat(raw) || 1));
+    const rounded = Math.round(v * 2) / 2; // Keep in 0.5 steps
+    beatSlider.value        = rounded;
+    beatInput.value         = rounded;
+    beatDisplay.textContent = rounded.toFixed(1);
+    updateBands(rounded);
+  }
+
+  beatSlider.addEventListener('input',  () => syncBeat(beatSlider.value));
+
+  // Clicking a band chip sets the beat to the midpoint of that band (clamped to 1–20)
+  document.querySelectorAll('.band').forEach(el => {
+    el.addEventListener('click', () => {
+      const mid = (parseFloat(el.dataset.min) + Math.min(parseFloat(el.dataset.max), 20)) / 2;
+      syncBeat(mid);
+    });
+  });
+  beatInput.addEventListener('change',  () => syncBeat(beatInput.value));
+  beatInput.addEventListener('input',   () => syncBeat(beatInput.value));
+
+  syncBeat(4); // initial state
+
+  // ─── Build keyboard ────────────────────────────────────────────────────────────
+  function buildKeyboard() {
+    const piano = document.getElementById('piano');
+    let whiteCount = 0;
+
+    for (let midi = START_MIDI; midi <= END_MIDI; midi++) {
+      const ni     = midi % 12;
+      const black  = IS_BLACK[ni];
+      const freq   = midiToFreq(midi);
+
+      const key = document.createElement('div');
+      key.className       = `key ${black ? 'black' : 'white'}`;
+      key.dataset.midi    = midi;
+      key.dataset.freq    = freq;
+
+      if (black) {
+        // Positioned over the seam between the preceding and following white keys
+        key.style.left = (whiteCount * WHITE_W - BLACK_W / 2) + 'px';
+      } else {
+        key.style.left = (whiteCount * WHITE_W) + 'px';
+        // Label every C
+        if (ni === 0) {
+          const lbl = document.createElement('span');
+          lbl.className   = 'key-label';
+          lbl.textContent = midiToName(midi);
+          key.appendChild(lbl);
+        }
+        whiteCount++;
+      }
+
+      attachPointerEvents(key, freq);
+      piano.appendChild(key);
+    }
+
+    piano.style.width = (whiteCount * WHITE_W) + 'px';
+  }
+
+  // ─── Pointer / touch events ────────────────────────────────────────────────────
+  let pointerDown = false;
+
+  function attachPointerEvents(key, freq) {
+    key.addEventListener('pointerdown', e => {
+      e.preventDefault();
+      // Release capture so pointerenter fires on other keys during drag
+      key.releasePointerCapture(e.pointerId);
+      pointerDown = true;
+      playNote(freq, key);
+    });
+
+    key.addEventListener('pointerenter', () => {
+      if (pointerDown && key !== activeKeyEl) {
+        playNote(freq, key);
+      }
+    });
+  }
+
+  window.addEventListener('pointerup',     () => { pointerDown = false; stopNote(); });
+  window.addEventListener('pointercancel', () => { pointerDown = false; stopNote(); });
+
+  // ─── Init ────────────────────────────────────────────────────────────────────
+  buildKeyboard();
+</script>
+</body>
+</html>
